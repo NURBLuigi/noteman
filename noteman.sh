@@ -2,13 +2,13 @@
 # Noteman: a notes management tool for college students taking notes using LaTeX
 
 # Update the script if update flag is passed
-if [ "$1" = '-u' ]; then
+if [ "$1" = '-U' ]; then
   echo "Updating script..."
   mkdir -p ~/.local/bin/
   curl -o ~/.local/bin/noteman https://raw.githubusercontent.com/NURBLuigi/noteman/main/noteman.sh
   chmod +x ~/.local/bin/noteman
   echo "Script is up to date!"
-  exit 1
+  exit 0
 fi
 
 # Set up default configuration for first-time users
@@ -94,15 +94,19 @@ interactive='false'
 push_mode='false'
 sync_mode='false'
 revert_mode='false'
+archive_mode='false'
+unarchive_mode='false'
 commit_message=''
 subject=''
 note=''
 chapter='' # Make mode only
+archive_list=''
+archive_name=''
 
 # Usage to be printed in case of errors
 print_usage() {
   printf "Usage:\n"
-  printf "noteman <mode> -s <subject> -c <chapter> (only required for make mode) -n <note> -M <commit message> (only for pushing notes to your github repo)\n"
+  printf "noteman <mode> -s <subject> -c <chapter> -n <note> -M <commit message> -a <archive name>\n"
   printf "╭───────────┬────────┬─────────────────────────────────────────────────────────────────────╮\n"
   printf "│  [mode]   │ [flag] │                             [function]                              │\n"
   printf "├───────────┼────────┼─────────────────────────────────────────────────────────────────────┤\n"
@@ -115,7 +119,9 @@ print_usage() {
   printf "│   push    │   -p   │            pushes notes to a specified github repository            │\n"
   printf "│   sync    │   -S   │          pulls files from your speficied github repository          │\n"
   printf "│  revert   │   -R   │      reverts to the last commit from your connected repository      │\n"
-  printf "│  update   │   -u   │              updates the script to the latest version               │\n"
+  printf "│  archive  │   -a   │        creates a .tar.bz2 archive of the subjects specified         │\n"
+  printf "│ unarchive │   -ua  │        extracts the contents of an existing .tar.bz2 archive        │\n"
+  printf "│  update   │   -U   │              updates the script to the latest version               │\n"
   printf "╰───────────┴────────┴─────────────────────────────────────────────────────────────────────╯\n"
 }
 
@@ -125,7 +131,7 @@ delete() {
   echo "$1"
   read -p "Are you sure you want to continue? [y/n]: " option
   if [ $option = 'y' ]; then
-    rm -rf $1
+    rm -rf "$1"
   fi
 }
 
@@ -196,7 +202,7 @@ list_notes() {
   fi
 
   # Print tree
-  tree -P "*.tex|*.md" $root_dir/$1/$2/$3
+  tree -P "*.tex|*.md|*.tar.bz2" $root_dir/$1/$2/$3
 
   # Interactive mode interface
   if [ "$interactive" = 'true' ]; then
@@ -260,7 +266,7 @@ list_notes() {
       list_notes $subject $chapter $note
     fi
   else # Interactive mode not set-- exit script
-    exit 1
+    exit 0
   fi
 }
 
@@ -296,7 +302,7 @@ print_mode() {
 # Check if multiple modes are set and conflict with each other
 check_conflicting_modes() {
   declare -i num_true=0 # Must be declared as an integer
-  Modes=("$edit_mode" "$read_mode" "$make_mode" "$delete_mode" "$list_mode" "$push_mode" "$sync_mode" "$revert_mode")
+  Modes=("$edit_mode" "$read_mode" "$make_mode" "$delete_mode" "$list_mode" "$push_mode" "$sync_mode" "$revert_mode" "$unarchive_mode")
 
   # Loop through each mode
   for i in ${Modes[@]}; do
@@ -317,7 +323,7 @@ check_conflicting_modes() {
 }
 
 # Procecss user flags
-while getopts 'ermlidpSRs:n:c:M:' flag; do
+while getopts 'ermlidpSRus:n:c:M:a:' flag; do
   case "${flag}" in
   e) edit_mode='true' ;;
   r) read_mode='true' ;;
@@ -332,15 +338,22 @@ while getopts 'ermlidpSRs:n:c:M:' flag; do
   s) subject="${OPTARG}" ;;
   n) note="${OPTARG}" ;;
   c) chapter="${OPTARG}" ;;
+  u) unarchive_mode='true' ;;
+  a)
+    archive_mode='true'
+    archive_name="${OPTARG}"
+    ;;
   *)
     print_usage
-    exit 1
+    exit 0
     ;;
   esac
 done
 
 # Make sure that only one mode is set
-check_conflicting_modes
+if [ $archive_mode = 'false' ]; then
+  check_conflicting_modes
+fi
 
 # Quick options beyond edit/read/list/make
 if [ "$push_mode" = 'true' ]; then
@@ -352,19 +365,85 @@ if [ "$push_mode" = 'true' ]; then
 
   echo "Commiting updated notespace..."
   push_notes "$commit_message"
-  exit 1
+  exit 0
 fi
 
 if [ "$sync_mode" = 'true' ]; then
   echo "Syncing notes..."
   pull_notes
-  exit 1
+  exit 0
 fi
 
 if [ "$revert_mode" = 'true' ]; then
   echo "Reverting last change made..."
   revert_notes
-  exit 1
+  exit 0
+fi
+
+if [ "$archive_mode" = 'true' ]; then
+  curdir=$(pwd)
+  cd $root_dir
+
+  if [ "$unarchive_mode" = 'true' ]; then
+    echo "Unarchiving $archive_name"
+    tar -xjvf "$archive_name.tar.bz2" || exit 1
+    cd __template_archive__
+    for dir in *; do
+      mv "$dir" ../.templates/"$dir"
+    done
+    cd ..
+    rm -rf "$archive_name.tar.bz2"
+    rm -rf __template_archive__
+  elif [ "$delete_mode" = 'true' ]; then
+    delete "$archive_name.tar.bz2"
+  else
+    # If no subjects are specified, default to all subject directories
+    if [ -z "$subject" ]; then
+      for subj in *; do
+        subject="$subject~$subj"
+      done
+    fi
+
+    IFS="~" read -ra courses <<<"$subject" # Convert to an array
+    IFS="~" read -ra temp <<<"$subject"    # Create a copy of the array
+    for subj in "${temp[@]}"; do
+      if [[ "$subj" =~ [\.] ]]; then # Remove files from the archival list (only include directories)
+        courses=("${courses[@]/$subj/}")
+      elif [ ! -e "$subj" ]; then # Remove files from the archival list (only include directories)
+        courses=("${courses[@]/$subj/}")
+      fi
+    done
+    if [ ! ${courses[@]} ]; then
+      echo "Error: Nothing to archive"
+      exit 1
+    fi
+
+    echo "The following subjects will be archived:"
+    echo "${courses[@]}"
+    read -p "Do you want to continue? [y/n]: " input
+    if [ "$input" != 'y' ]; then
+      echo "Exiting the script..."
+      exit 1
+    fi
+
+    # Add templates to the archive
+    mkdir __template_archive__
+    for course in ${courses[@]}; do
+      if [ -e .templates/$course ]; then
+        mv .templates/$course __template_archive__/$course
+      fi
+    done
+
+    tar -cjvf "$archive_name.tar.bz2" --remove-files ${courses[@]} __template_archive__ || exit 1
+    echo "Successfully created a new archive"
+  fi
+
+  if [ $gh_autopush = 1 ]; then
+    push_notes "$commit_message"
+  fi
+
+  cd $curdir
+  exit 0
 fi
 
 # Go through each directory and find the matching notespace
@@ -383,13 +462,13 @@ if [ "$delete_mode" = 'true' ]; then
   if [[ $gh_autopush == 1 ]]; then
     push_notes
   fi
-  exit 1
+  exit 0
 fi
 
 # Catch any syntax errors in calling the script
 if [ -z $subject ]; then
   print_usage
-  exit 1
+  exit 0
 fi
 
 if [ -z $note ]; then
@@ -422,7 +501,7 @@ if [ ! "$make_mode" = 'true' ]; then
   # Read mode set -- open in specified pdf viewer
   if [ "$read_mode" = 'true' ]; then
     $reader "$notepath/$note.pdf" &
-    exit 1
+    exit 0
   fi
 else
   # Avoid overwriting existing notes

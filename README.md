@@ -13,6 +13,7 @@ A lightweight command line notes manager made for college students writing their
 - ```latexmk``` for compiling TeX
 - ```tree``` for displaying notes
 - ```git``` for accessing remote repositories
+- ```tar``` and ```bzip``` for archiving notes
 - Any text editor (default: vim)
 - Any pdf viewer (default: zathura)
 - Any LaTeX program (default: pdfTeX)
@@ -65,7 +66,7 @@ For optimal organization, all notes follow the template:
 Here is the screen for general usage:
 ```
 Usage:
-noteman <mode> -s <subject> -c <chapter> (only required for make mode) -n <note> -M <commit message> (only for pushing notes to your github repo)
+noteman <mode> -s <subject> -c <chapter> -n <note> -M <commit message> -a <archive name>
 ╭───────────┬────────┬─────────────────────────────────────────────────────────────────────╮
 │  [mode]   │ [flag] │                             [function]                              │
 ├───────────┼────────┼─────────────────────────────────────────────────────────────────────┤
@@ -78,7 +79,9 @@ noteman <mode> -s <subject> -c <chapter> (only required for make mode) -n <note>
 │   push    │   -p   │            pushes notes to a specified github repository            │
 │   sync    │   -S   │          pulls files from your speficied github repository          │
 │  revert   │   -R   │      reverts to the last commit from your connected repository      │
-│  update   │   -u   │              updates the script to the latest version               │
+│  archive  │   -a   │        creates a .tar.bz2 archive of the subjects specified         │
+│ unarchive │   -ua  │        extracts the contents of an existing .tar.bz2 archive        │
+│  update   │   -U   │              updates the script to the latest version               │
 ╰───────────┴────────┴─────────────────────────────────────────────────────────────────────╯
 ```
 **Examples:**
@@ -100,6 +103,14 @@ All commands follow the format ```cmd arg1 arg2 arg3```, or you may optionally t
 - Your arguments depend on the directory that you are in just like in normal command like navigation.
   - ex. If you are inside a subject directory and in make mode, you must type ```make [chapter] [note]``` to create a new notespace
   - If you are in any other mode, then ```[command] [subject] [note]``` or ```[command] [note]``` if you are inside of a subject directory will suffice since notes are automatically detected regardless of chapter
+
+***In archive mode:***
+All commands use the ```-a``` flag to reference an archive:
+```noteman -a <archive name> -s <subjects>``` will archive all subjects specified in double quotes
+```noteman -a <archive name>``` will archive all subjects in the root directory
+```noteman -da <archive name>``` will delete the specified archive
+```noteman -ua <archive name>``` will restore all subjects in the specified archive
+
 
 ## Templates and Customization
 One of the other features is the option to load in custom LaTeX templates on a per-subject basis whenever you create a new notespace. All templates are stored in the root directory designated in ```noteman.conf``` under
