@@ -402,10 +402,13 @@ if [ "$archive_mode" = 'true' ]; then
       for subj in *; do
         subject="$subject~$subj"
       done
+      IFS="~" read -ra courses <<<"$subject" # Convert to an array
+      IFS="~" read -ra temp <<<"$subject"    # Create a copy of the array
+    else
+      read -ra courses <<<"$subject"
+      read -ra temp <<<"$subject"
     fi
 
-    IFS="~" read -ra courses <<<"$subject" # Convert to an array
-    IFS="~" read -ra temp <<<"$subject"    # Create a copy of the array
     for subj in "${temp[@]}"; do
       if [[ "$subj" =~ [\.] ]]; then # Remove files from the archival list (only include directories)
         courses=("${courses[@]/$subj/}")
@@ -434,8 +437,15 @@ if [ "$archive_mode" = 'true' ]; then
       fi
     done
 
-    tar -cjvf "$archive_name.tar.bz2" --remove-files ${courses[@]} __template_archive__ || exit 1
-    echo "Successfully created a new archive"
+    if [ -e "$archive_name.tar.bz2" ]; then # Update the existing archive
+      bunzip2 "$archive_name.tar.bz2" || exit 1
+      tar -rf "$archive_name.tar" --remove-files ${courses[@]} __template_archive__ || exit 1
+      bzip2 "$archive_name.tar" || exit 1
+      echo "Successfully updated archive"
+    else # Create a new archive
+      tar -cjvf "$archive_name.tar.bz2" --remove-files ${courses[@]} __template_archive__ || exit 1
+      echo "Successfully created a new archive"
+    fi
   fi
 
   if [ $gh_autopush = 1 ]; then
